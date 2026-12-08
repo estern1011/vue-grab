@@ -58,6 +58,15 @@ let selectedEditor = VUE_GRAB_CONFIG.DEFAULT_EDITOR;
 let grabbedItems: GrabbedItem[] = [];
 let panelElement: HTMLElement | null = null;
 
+// Collapsed mode: the panel is replaced by a floating button so the page
+// gets its full width back; notes are typed in a popover next to the grab.
+let panelCollapsed = false;
+let fabElement: HTMLElement | null = null;
+let notePopover: HTMLElement | null = null;
+let lastGrabTarget: HTMLElement | null = null;
+
+const OWN_UI_SELECTOR = '.vue-grab-panel, .vue-grab-fab, .vue-grab-note';
+
 // Throttling state for mouseover events
 let mouseoverThrottleTimer: number | null = null;
 const MOUSEOVER_THROTTLE_MS = 100;
@@ -71,9 +80,12 @@ let pendingAction: 'grab' | 'editor' | null = null;
 
 // Load saved editor preference
 if (chrome.storage && chrome.storage.local) {
-  chrome.storage.local.get(['selectedEditor'], (result) => {
+  chrome.storage.local.get(['selectedEditor', 'panelCollapsed'], (result) => {
     if (result.selectedEditor) {
       selectedEditor = result.selectedEditor as string;
+    }
+    if (typeof result.panelCollapsed === 'boolean') {
+      panelCollapsed = result.panelCollapsed;
     }
   });
 }
@@ -122,7 +134,10 @@ function handleBridgeResponse(event: Event): void {
       };
       grabbedItems.push(item);
       updatePanel();
-      // Item added — panel updates automatically
+      if (panelCollapsed) {
+        pulseFab();
+        showNotePopover(item, lastGrabTarget);
+      }
 
       if (pendingAction === 'editor') {
         openInEditor(componentData);
@@ -246,8 +261,7 @@ function activate(): void {
   document.addEventListener('keydown', handleKeyDown);
 
   showActiveIndicator();
-  showPanel();
-  // Panel is visible — no toast needed
+  showGrabUi();
 }
 
 function deactivate(): void {
@@ -272,15 +286,15 @@ function deactivate(): void {
   hideActiveIndicator();
   hideBreadcrumb();
   hideFloatingLabel();
-  hidePanel();
+  hideGrabUi();
 }
 
 function handleMouseOver(e: MouseEvent): void {
   if (!isActive) return;
 
-  // Don't highlight panel elements
+  // Don't highlight our own UI
   const target = e.target as HTMLElement;
-  if (target.closest('.vue-grab-panel')) return;
+  if (target.closest(OWN_UI_SELECTOR)) return;
 
   if (mouseoverThrottleTimer !== null) return;
 
@@ -316,8 +330,8 @@ function handleClick(e: MouseEvent): void {
 
   const target = e.target as HTMLElement;
 
-  // Don't intercept clicks on the panel itself
-  if (target.closest('.vue-grab-panel')) return;
+  // Don't intercept clicks on our own UI
+  if (target.closest(OWN_UI_SELECTOR)) return;
 
   e.preventDefault();
   e.stopPropagation();
@@ -335,6 +349,8 @@ function triggerExtraction(openInEditorMode: boolean, targetElement: HTMLElement
   if (!hoveredElement) {
     return;
   }
+
+  lastGrabTarget = hoveredElement;
 
   if (!hoveredElement.getAttribute('data-vue-grab-id')) {
     const elementId = 'vue-grab-' + Math.random().toString(36).substring(2, 11);
@@ -460,6 +476,29 @@ function handleComponentsList(elementIds: string[]): void {
 // Panel UI - Context Preview & Grab List
 // ============================================================================
 
+function showGrabUi(): void {
+  if (panelCollapsed) {
+    showFab();
+  } else {
+    showPanel();
+  }
+}
+
+function hideGrabUi(): void {
+  hidePanel();
+  hideFab();
+  hideNotePopover();
+}
+
+function setPanelCollapsed(collapsed: boolean): void {
+  panelCollapsed = collapsed;
+  if (chrome.storage?.local) {
+    chrome.storage.local.set({ panelCollapsed: collapsed });
+  }
+  hideGrabUi();
+  if (isActive) showGrabUi();
+}
+
 function showPanel(): void {
   if (panelElement) return;
 
@@ -468,17 +507,152 @@ function showPanel(): void {
   panelElement.innerHTML = buildPanelHTML();
   document.body.appendChild(panelElement);
 
+  // Make room for the panel so it doesn't cover the page
+  document.documentElement.classList.add('vue-grab-page-shrunk');
+
   attachPanelListeners();
 }
 
 function hidePanel(): void {
+  document.documentElement.classList.remove('vue-grab-page-shrunk');
   if (panelElement) {
     panelElement.remove();
     panelElement = null;
   }
 }
 
+// ----------------------------------------------------------------------------
+// Collapsed mode: floating button + note popover
+// ----------------------------------------------------------------------------
+
+function showFab(): void {
+  if (fabElement) return;
+
+  fabElement = document.createElement('button');
+  fabElement.className = 'vue-grab-fab';
+  fabElement.setAttribute('type', 'button');
+  fabElement.innerHTML = `
+    <svg class="vue-grab-fab-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <span class="vue-grab-fab-count"></span>
+  `;
+  fabElement.addEventListener('click', () => setPanelCollapsed(false));
+  document.body.appendChild(fabElement);
+  updateFab();
+}
+
+function hideFab(): void {
+  if (fabElement) {
+    fabElement.remove();
+    fabElement = null;
+  }
+}
+
+function updateFab(): void {
+  if (!fabElement) return;
+  const count = grabbedItems.length;
+  const countEl = fabElement.querySelector('.vue-grab-fab-count') as HTMLElement | null;
+  if (countEl) {
+    countEl.textContent = String(count);
+    countEl.style.display = count > 0 ? 'flex' : 'none';
+  }
+  const label = `Show Vue Grab panel (${count} component${count !== 1 ? 's' : ''} grabbed)`;
+  fabElement.title = label;
+  fabElement.setAttribute('aria-label', label);
+}
+
+function pulseFab(): void {
+  if (!fabElement) return;
+  fabElement.classList.remove('vue-grab-fab--pulse');
+  void fabElement.offsetWidth; // restart the animation
+  fabElement.classList.add('vue-grab-fab--pulse');
+}
+
+function showNotePopover(item: GrabbedItem, anchor: HTMLElement | null): void {
+  hideNotePopover();
+
+  const index = grabbedItems.indexOf(item);
+  const popover = document.createElement('div');
+  popover.className = 'vue-grab-note';
+  popover.innerHTML = `
+    <div class="vue-grab-note-header">
+      <span class="vue-grab-panel-item-number">${index + 1}</span>
+      <span class="vue-grab-note-name">${escapeHtml(item.componentData.componentName)}</span>
+      <span class="vue-grab-note-status">Grabbed</span>
+    </div>
+    <input type="text" class="vue-grab-note-input" placeholder="Add a note for the agent..." />
+    <div class="vue-grab-note-footer">
+      <span class="vue-grab-note-hint"><kbd>Enter</kbd> save &middot; <kbd>Esc</kbd> skip</span>
+      <button type="button" class="vue-grab-note-remove">Remove</button>
+    </div>
+  `;
+  document.body.appendChild(popover);
+  notePopover = popover;
+  positionNotePopover(popover, anchor);
+
+  const input = popover.querySelector('.vue-grab-note-input') as HTMLInputElement;
+  input.addEventListener('input', () => {
+    item.comment = input.value;
+  });
+  input.addEventListener('keydown', (e) => {
+    // Keep typing from triggering grab shortcuts (or the page's own)
+    e.stopPropagation();
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      e.preventDefault();
+      if (e.key === 'Escape') item.comment = '';
+      hideNotePopover();
+    }
+  });
+
+  popover.querySelector('.vue-grab-note-remove')?.addEventListener('click', () => {
+    grabbedItems = grabbedItems.filter(i => i.id !== item.id);
+    updatePanel();
+    hideNotePopover();
+  });
+
+  input.focus({ preventScroll: true });
+}
+
+function positionNotePopover(popover: HTMLElement, anchor: HTMLElement | null): void {
+  const gap = 8;
+  const viewportWidth = document.documentElement.clientWidth;
+  const viewportHeight = window.innerHeight;
+  const size = popover.getBoundingClientRect();
+
+  let top = gap;
+  let left = viewportWidth - size.width - gap;
+
+  if (anchor && anchor.isConnected) {
+    const rect = anchor.getBoundingClientRect();
+    left = rect.left;
+    if (rect.bottom + gap + size.height <= viewportHeight) {
+      top = rect.bottom + gap;
+    } else if (rect.top - gap - size.height >= 0) {
+      top = rect.top - gap - size.height;
+    } else {
+      // Element taller than the viewport: keep the popover on screen
+      top = viewportHeight - size.height - gap;
+    }
+  }
+
+  left = Math.max(gap, Math.min(left, viewportWidth - size.width - gap));
+  top = Math.max(gap, Math.min(top, viewportHeight - size.height - gap));
+
+  // Absolute, so it stays next to the element when the page scrolls
+  popover.style.top = `${top + window.scrollY}px`;
+  popover.style.left = `${left + window.scrollX}px`;
+}
+
+function hideNotePopover(): void {
+  if (notePopover) {
+    notePopover.remove();
+    notePopover = null;
+  }
+}
+
 function updatePanel(): void {
+  updateFab();
   if (!panelElement) return;
 
   const listEl = panelElement.querySelector('.vue-grab-panel-list');
@@ -509,7 +683,14 @@ function buildPanelHTML(): string {
           <span class="vue-grab-panel-logo">Vue Grab</span>
           <span class="vue-grab-panel-count">${grabbedItems.length} component${grabbedItems.length !== 1 ? 's' : ''}</span>
         </div>
-        <button class="vue-grab-panel-close" title="Close (Esc)">&times;</button>
+        <div class="vue-grab-panel-header-buttons">
+          <button class="vue-grab-panel-collapse" title="Collapse panel" aria-label="Collapse panel">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path d="M7 6l6 6-6 6M17 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <button class="vue-grab-panel-close" title="Close (Esc)">&times;</button>
+        </div>
       </div>
       <div class="vue-grab-panel-editor-row">
         <span class="vue-grab-panel-editor-label">Send to</span>
@@ -908,6 +1089,9 @@ function attachPanelListeners(): void {
     deactivate();
     isActive = false;
   });
+
+  const collapseBtn = panelElement.querySelector('.vue-grab-panel-collapse');
+  collapseBtn?.addEventListener('click', () => setPanelCollapsed(true));
 
   const sendBtn = panelElement.querySelector('.vue-grab-panel-send');
   sendBtn?.addEventListener('click', handleSendToEditor);
