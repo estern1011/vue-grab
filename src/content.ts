@@ -65,6 +65,13 @@ let fabElement: HTMLElement | null = null;
 let notePopover: HTMLElement | null = null;
 let lastGrabTarget: HTMLElement | null = null;
 
+// Changing the hierarchy level of the grab whose note popover is open.
+// The page-side component stack only matches that grab until something else
+// is hovered, so track whether it is still usable.
+let noteStackFresh = false;
+let relevelItem: GrabbedItem | null = null;
+let replaceTargetItem: GrabbedItem | null = null;
+
 const OWN_UI_SELECTOR = '.vue-grab-panel, .vue-grab-fab, .vue-grab-note';
 
 // Throttling state for mouseover events
@@ -124,7 +131,17 @@ function handleBridgeResponse(event: Event): void {
     }
 
     const componentData = detail.data;
-    if (componentData) {
+    const replaceTarget = replaceTargetItem;
+    replaceTargetItem = null;
+    if (replaceTarget) {
+      // Re-extraction of an existing grab at a new hierarchy level
+      if (componentData && grabbedItems.includes(replaceTarget)) {
+        replaceTarget.componentData = componentData;
+        updatePanel();
+        const nameEl = notePopover?.querySelector('.vue-grab-note-name');
+        if (nameEl) nameEl.textContent = componentData.componentName;
+      }
+    } else if (componentData) {
       // Add to grab list instead of copying immediately
       const item: GrabbedItem = {
         id: generateRandomId(),
@@ -158,6 +175,12 @@ function handleBridgeResponse(event: Event): void {
       updateBreadcrumb();
     }
   } else if (detail.type === 'VUE_GRAB_NAVIGATION_RESULT') {
+    const relevel = relevelItem;
+    relevelItem = null;
+    if (detail.info && relevel) {
+      replaceTargetItem = relevel;
+      sendBridgeRequest({ type: 'VUE_GRAB_EXTRACT_CURRENT' });
+    }
     if (detail.info) {
       currentHierarchy = detail.info.hierarchy || [];
       currentHierarchyIndex = detail.info.currentIndex ?? -1;
@@ -303,6 +326,7 @@ function handleMouseOver(e: MouseEvent): void {
   const elementId = 'vue-grab-' + Math.random().toString(36).substring(2, 11);
   hoveredElement.setAttribute('data-vue-grab-id', elementId);
 
+  noteStackFresh = false;
   sendBridgeRequest({ type: 'VUE_GRAB_GET_INFO', elementId });
 
   mouseoverThrottleTimer = window.setTimeout(() => {
@@ -466,6 +490,7 @@ function handleComponentsList(elementIds: string[]): void {
   const elementId = el.getAttribute('data-vue-grab-id')!;
 
   // Get component info via bridge (updates label, breadcrumb, hierarchy)
+  noteStackFresh = false;
   sendBridgeRequest({ type: 'VUE_GRAB_GET_INFO', elementId });
 
   // Scroll into view
@@ -583,12 +608,13 @@ function showNotePopover(item: GrabbedItem, anchor: HTMLElement | null): void {
     </div>
     <input type="text" class="vue-grab-note-input" placeholder="Add a note for the agent..." />
     <div class="vue-grab-note-footer">
-      <span class="vue-grab-note-hint"><kbd>Enter</kbd> save &middot; <kbd>Esc</kbd> skip</span>
+      <span class="vue-grab-note-hint"><kbd>Enter</kbd> save &middot; <kbd>Esc</kbd> skip &middot; <kbd>⌥↑↓</kbd> level</span>
       <button type="button" class="vue-grab-note-remove">Remove</button>
     </div>
   `;
   document.body.appendChild(popover);
   notePopover = popover;
+  noteStackFresh = true;
   positionNotePopover(popover, anchor);
 
   const input = popover.querySelector('.vue-grab-note-input') as HTMLInputElement;
@@ -598,6 +624,15 @@ function showNotePopover(item: GrabbedItem, anchor: HTMLElement | null): void {
   input.addEventListener('keydown', (e) => {
     // Keep typing from triggering grab shortcuts (or the page's own)
     e.stopPropagation();
+    if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      // Switch this grab to its parent/child component, keeping the note
+      e.preventDefault();
+      if (noteStackFresh) {
+        relevelItem = item;
+        sendBridgeRequest({ type: e.key === 'ArrowUp' ? 'VUE_GRAB_NAVIGATE_PARENT' : 'VUE_GRAB_NAVIGATE_CHILD' });
+      }
+      return;
+    }
     if (e.key === 'Enter' || e.key === 'Escape') {
       e.preventDefault();
       if (e.key === 'Escape') item.comment = '';
