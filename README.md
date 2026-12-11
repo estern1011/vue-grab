@@ -28,7 +28,8 @@ Then in Chrome: `chrome://extensions` → Enable Developer Mode → Load Unpacke
 2. Hover to see component names, click to grab
 3. Navigate the component tree with `Alt+Up/Down`
 4. Add comments per component, multi-select as many as you need
-5. Copy all to clipboard or send directly to Cursor via deep link
+5. The panel shrinks the page so nothing is hidden behind it. Collapse it to a floating button to get the full width back — a note box then pops up next to each component you grab
+6. Copy all to clipboard or send directly to Cursor via deep link
 
 ## Project structure
 
