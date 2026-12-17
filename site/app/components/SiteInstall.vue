@@ -1,3 +1,7 @@
+<script setup lang="ts">
+const keys = useKeyLabels()
+</script>
+
 <template>
   <section class="py-20">
     <div class="mx-auto max-w-2xl px-6">
@@ -21,7 +25,7 @@
         <SiteInstallStep :step="3" title="Grab & go">
           <p class="text-sm leading-relaxed text-dim">
             Navigate to any Vue app, press
-            <kbd class="rounded border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-xs text-foreground">Alt+Shift+V</kbd>
+            <kbd class="rounded border border-white/10 bg-white/[0.06] px-2 py-0.5 font-mono text-xs text-foreground">{{ keys.toggle }}</kbd>
             or click the extension icon, and start clicking components.
           </p>
         </SiteInstallStep>

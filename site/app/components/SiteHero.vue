@@ -6,6 +6,8 @@ defineProps<{
 defineEmits<{
   toggle: []
 }>()
+
+const keys = useKeyLabels()
 </script>
 
 <template>
@@ -38,7 +40,7 @@ defineEmits<{
             <template v-else>
               <strong class="text-white">Click</strong> or <Kbd>Enter</Kbd> to grab.
               <Kbd class="ml-1">Tab</Kbd> next component.
-              <Kbd class="ml-1">Alt+↑↓</Kbd> tree.
+              <Kbd class="ml-1">{{ keys.navigate }}</Kbd> tree.
               <Kbd class="ml-1">Esc</Kbd> stop.
             </template>
           </p>

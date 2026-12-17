@@ -28,7 +28,7 @@
  */
 
 import type { BridgeRequestMessage, BridgeResponseMessage, HierarchyItem } from './types';
-import { detectVuePresence, getVueComponentInfo, buildComponentHierarchy } from './detection';
+import { detectVuePresence, getVueComponentInfo, buildComponentHierarchy, getComponentElements } from './detection';
 import { extractVueComponent, extractFromInstance } from './extraction';
 
 (function() {
@@ -117,7 +117,8 @@ import { extractVueComponent, extractFromInstance } from './extraction';
             info: {
               name: parentComponent.name,
               hierarchy: currentComponentStack.map(c => c.name),
-              currentIndex: currentStackIndex
+              currentIndex: currentStackIndex,
+              elementId: tagComponentRoot(parentComponent)
             }
           });
         }
@@ -138,7 +139,8 @@ import { extractVueComponent, extractFromInstance } from './extraction';
             info: {
               name: childComponent.name,
               hierarchy: currentComponentStack.map(c => c.name),
-              currentIndex: currentStackIndex
+              currentIndex: currentStackIndex,
+              elementId: tagComponentRoot(childComponent)
             }
           });
         }
@@ -173,6 +175,24 @@ import { extractVueComponent, extractFromInstance } from './extraction';
       }
     }
   });
+
+  /**
+   * Tag the root DOM element a component renders, so the content script can
+   * move the highlight outline to it. Fragments and text roots fall back to
+   * the first element the component renders.
+   */
+  function tagComponentRoot(item: HierarchyItem): string | null {
+    const root = item.instance.subTree?.el;
+    let el: HTMLElement | undefined =
+      root && root.nodeType === 1 ? root : getComponentElements(item.instance).find(e => e && e.nodeType === 1);
+    if (!el) return null;
+    let id = el.getAttribute('data-vue-grab-id');
+    if (!id) {
+      id = 'vue-grab-' + Math.random().toString(36).substring(2, 11);
+      el.setAttribute('data-vue-grab-id', id);
+    }
+    return id;
+  }
 
   function emitResponse(detail: BridgeResponseMessage): void {
     if (!bridgeElement) return;

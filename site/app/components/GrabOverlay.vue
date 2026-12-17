@@ -9,6 +9,8 @@ defineProps<{
 defineEmits<{
   deactivate: []
 }>()
+
+const keys = useKeyLabels()
 </script>
 
 <template>
@@ -31,7 +33,7 @@ defineEmits<{
           <kbd class="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px]">Tab</kbd> Next
         </span>
         <span class="flex items-center gap-1">
-          <kbd class="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px]">⌥↑↓</kbd> Tree
+          <kbd class="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px]">{{ keys.navigate }}</kbd> Tree
         </span>
         <span class="flex items-center gap-1">
           <kbd class="rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px]">Esc</kbd> Done
@@ -58,7 +60,7 @@ defineEmits<{
         </template>
       </div>
       <div v-if="hierarchy.length > 1" class="mt-1.5 text-center text-[10px] text-white/50">
-        Alt+Up/Down to navigate
+        {{ keys.navigateHint }} to navigate
       </div>
     </div>
   </Transition>

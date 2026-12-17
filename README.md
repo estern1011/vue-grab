@@ -24,9 +24,9 @@ Then in Chrome: `chrome://extensions` → Enable Developer Mode → Load Unpacke
 
 ## Usage
 
-1. Press `Alt+Shift+V` (or click the extension icon) on any Vue app
+1. Press `Alt+Shift+V` (`⌥ Option+Shift+V` on Mac), or click the extension icon, on any Vue app
 2. Hover to see component names, click to grab
-3. Navigate the component tree with `Alt+Up/Down`
+3. Navigate the component tree with `Alt+Up/Down` (`⌥ Option+↑/↓` on Mac) — the outline moves to the selected parent or child
 4. Add comments per component, multi-select as many as you need
 5. The panel shrinks the page so nothing is hidden behind it. Collapse it to a floating button to get the full width back — a note box then pops up next to each component you grab
 6. Copy all to clipboard or send directly to Cursor via deep link

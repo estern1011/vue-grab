@@ -8,7 +8,7 @@
  * preview context, and copy all at once.
  */
 
-import { VUE_GRAB_IDE_CONFIG, VUE_GRAB_CONFIG } from './constants';
+import { VUE_GRAB_IDE_CONFIG, VUE_GRAB_CONFIG, KEY_LABELS } from './constants';
 import type { ComponentData, ComponentInfo, GrabbedItem } from './types';
 
 interface BridgeHandshake {
@@ -84,6 +84,11 @@ let tabCycleIndex = -1;
 
 // Track pending action for keyboard shortcuts
 let pendingAction: 'grab' | 'editor' | null = null;
+
+// Element outlined after Alt/Option+Up/Down moved the selection to an
+// ancestor component (the hovered element keeps its own outline otherwise).
+let navHighlightElement: HTMLElement | null = null;
+
 
 // Load saved editor preference
 if (chrome.storage && chrome.storage.local) {
@@ -167,6 +172,7 @@ function handleBridgeResponse(event: Event): void {
   } else if (detail.type === 'VUE_GRAB_COMPONENT_INFO') {
     if (detail.info && hoveredElement) {
       const componentName = detail.info.name || 'Anonymous';
+      clearNavHighlight();
       hoveredElement.classList.add('vue-grab-highlight');
       showFloatingLabel(hoveredElement, componentName);
 
@@ -187,6 +193,17 @@ function handleBridgeResponse(event: Event): void {
 
       if (hoveredElement) {
         hoveredElement.setAttribute('data-vue-component', detail.info.name || 'Anonymous');
+      }
+      if (isActive) {
+        // At the deepest level, outline what the pointer is on; above it,
+        // outline the root element of the selected ancestor component.
+        const atLeaf = detail.info.currentIndex === (detail.info.hierarchy?.length ?? 0) - 1;
+        const target = atLeaf && hoveredElement
+          ? hoveredElement
+          : detail.info.elementId
+            ? document.querySelector(`[data-vue-grab-id="${detail.info.elementId}"]`) as HTMLElement | null
+            : null;
+        if (target) setNavHighlight(target, detail.info.name || 'Anonymous');
       }
       updateBreadcrumb();
     } else if (detail.error) {
@@ -298,6 +315,7 @@ function deactivate(): void {
     mouseoverThrottleTimer = null;
   }
 
+  clearNavHighlight();
   if (hoveredElement) {
     hoveredElement.classList.remove('vue-grab-highlight');
     hoveredElement.removeAttribute('data-vue-grab-id');
@@ -337,6 +355,7 @@ function handleMouseOver(e: MouseEvent): void {
 function handleMouseOut(_e: MouseEvent): void {
   if (!isActive) return;
 
+  clearNavHighlight();
   if (hoveredElement) {
     hoveredElement.classList.remove('vue-grab-highlight');
     hoveredElement.removeAttribute('data-vue-grab-id');
@@ -429,6 +448,23 @@ function handleKeyDown(e: KeyboardEvent): void {
   }
 }
 
+function setNavHighlight(target: HTMLElement, componentName: string): void {
+  clearNavHighlight();
+  if (hoveredElement && hoveredElement !== target) {
+    hoveredElement.classList.remove('vue-grab-highlight');
+  }
+  target.classList.add('vue-grab-highlight');
+  if (target !== hoveredElement) navHighlightElement = target;
+  showFloatingLabel(target, componentName);
+}
+
+function clearNavHighlight(): void {
+  if (navHighlightElement && navHighlightElement !== hoveredElement) {
+    navHighlightElement.classList.remove('vue-grab-highlight');
+  }
+  navHighlightElement = null;
+}
+
 function extractCurrentComponent(): void {
   if (currentHierarchyIndex >= 0 && currentHierarchy && currentHierarchy.length > 0) {
     sendBridgeRequest({ type: 'VUE_GRAB_EXTRACT_CURRENT' });
@@ -479,6 +515,7 @@ function handleComponentsList(elementIds: string[]): void {
   const el = tabbableElements[tabCycleIndex];
 
   // Clear previous hover state
+  clearNavHighlight();
   if (hoveredElement) {
     hoveredElement.classList.remove('vue-grab-highlight');
   }
@@ -608,7 +645,7 @@ function showNotePopover(item: GrabbedItem, anchor: HTMLElement | null): void {
     </div>
     <input type="text" class="vue-grab-note-input" placeholder="Add a note for the agent..." />
     <div class="vue-grab-note-footer">
-      <span class="vue-grab-note-hint"><kbd>Enter</kbd> save &middot; <kbd>Esc</kbd> skip &middot; <kbd>⌥↑↓</kbd> level</span>
+      <span class="vue-grab-note-hint"><kbd>${KEY_LABELS.enter}</kbd> save &middot; <kbd>Esc</kbd> skip &middot; <kbd>${KEY_LABELS.navigate}</kbd> level</span>
       <button type="button" class="vue-grab-note-remove">Remove</button>
     </div>
   `;
@@ -1456,9 +1493,9 @@ function showActiveIndicator(): void {
   activeIndicator.innerHTML = `
     <div class="vue-grab-indicator-title">Vue Grab Active</div>
     <div class="vue-grab-indicator-shortcuts">
-      <span class="shortcut"><kbd>Click</kbd>/<kbd>Enter</kbd> Add to list</span>
+      <span class="shortcut"><kbd>Click</kbd>/<kbd>${KEY_LABELS.enter}</kbd> Add to list</span>
       <span class="shortcut"><kbd>Tab</kbd> Next component</span>
-      <span class="shortcut"><kbd>⌥↑↓</kbd> Navigate tree</span>
+      <span class="shortcut"><kbd>${KEY_LABELS.navigate}</kbd> Navigate tree</span>
       <span class="shortcut"><kbd>Esc</kbd> Done</span>
     </div>
   `;
@@ -1494,7 +1531,7 @@ function updateBreadcrumb(): void {
 
   breadcrumbElement.innerHTML = `
     <div class="vue-grab-breadcrumb-path">${items.join(' > ')}</div>
-    <div class="vue-grab-breadcrumb-hint">Alt+Up/Down to navigate</div>
+    <div class="vue-grab-breadcrumb-hint">${KEY_LABELS.navigateHint} to navigate</div>
   `;
 }
 
