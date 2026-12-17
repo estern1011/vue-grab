@@ -62,3 +62,12 @@ export const VUE_GRAB_MESSAGE_TYPES: MessageTypes = {
   COMPONENT_DATA: 'VUE_GRAB_COMPONENT_DATA',
   NAVIGATION_RESULT: 'VUE_GRAB_NAVIGATION_RESULT'
 };
+
+// Shortcut labels in the platform's own notation (Option/Command on macOS)
+export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(
+  (navigator as any).userAgentData?.platform || navigator.platform || navigator.userAgent
+);
+
+export const KEY_LABELS = IS_MAC
+  ? { toggle: '⌥⇧V', navigate: '⌥↑↓', navigateHint: '⌥ Option+↑/↓', editorClick: '⌘+Click', enter: 'Return' }
+  : { toggle: 'Alt+Shift+V', navigate: 'Alt+↑↓', navigateHint: 'Alt+↑/↓', editorClick: 'Ctrl+Click', enter: 'Enter' };

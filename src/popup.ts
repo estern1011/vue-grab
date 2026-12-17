@@ -1,4 +1,4 @@
-import { VUE_GRAB_IDE_CONFIG } from './constants';
+import { VUE_GRAB_IDE_CONFIG, KEY_LABELS } from './constants';
 import type { ContentScriptResponse } from './types';
 
 const toggleBtn = document.getElementById('toggleBtn') as HTMLButtonElement;
@@ -6,6 +6,12 @@ const ideSection = document.getElementById('ideSection') as HTMLDivElement;
 const ideSelect = document.getElementById('ideSelect') as HTMLSelectElement;
 const openIdeBtn = document.getElementById('openIdeBtn') as HTMLButtonElement;
 const statusDiv = document.getElementById('status') as HTMLDivElement;
+
+// Show shortcuts in this platform's notation
+document.querySelectorAll<HTMLElement>('kbd[data-key]').forEach((kbd) => {
+  const label = KEY_LABELS[kbd.dataset.key as keyof typeof KEY_LABELS];
+  if (label) kbd.textContent = label;
+});
 
 // Load saved editor preference
 chrome.storage.local.get(['selectedEditor'], (result) => {

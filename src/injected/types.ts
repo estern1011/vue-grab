@@ -20,6 +20,8 @@ export interface ComponentInfoPayload {
   name: string;
   hierarchy: string[];
   currentIndex: number;
+  /** data-vue-grab-id of the DOM element to outline for this level */
+  elementId?: string | null;
 }
 
 export type BridgeResponseMessage =

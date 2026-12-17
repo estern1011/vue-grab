@@ -5,8 +5,8 @@ const features = [
   'Vue Router params, query, and meta',
   'CSS selectors, XPath, and bounding box locators',
   'Multi-select with per-component comments',
-  'Component hierarchy navigation (Alt+Up/Down)',
-  'Keyboard-first: Alt+Shift+V to activate, Enter to grab',
+  'Component hierarchy navigation (Alt/⌥ Option+Up/Down)',
+  'Keyboard-first: Alt+Shift+V (⌥⇧V on Mac) to activate, Enter to grab',
   'Copy all context to clipboard or send to Cursor',
 ]
 </script>
